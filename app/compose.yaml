@@ -1,0 +1,51 @@
+name: lr8
+
+services:
+  db:
+    image: mysql:8.4
+    command: ["--log-bin-trust-function-creators=ON"]
+    environment:
+      MYSQL_DATABASE: lr8
+      MYSQL_USER: lr8
+      MYSQL_PASSWORD: lr8-local-demo
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./add_device.sql:/docker-entrypoint-initdb.d/02-add-device.sql:ro
+      - ./device_auth.sql:/docker-entrypoint-initdb.d/03-device-auth.sql:ro
+      - ./command_history.sql:/docker-entrypoint-initdb.d/04-command-history.sql:ro
+      - ./user_rate_limit.sql:/docker-entrypoint-initdb.d/05-user-rate-limit.sql:ro
+      - ./device_rate_limit.sql:/docker-entrypoint-initdb.d/06-device-rate-limit.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u "$$MYSQL_USER" -D "$$MYSQL_DATABASE" -N -e "SELECT DEVICE_ID FROM DEVICE_TABLE WHERE DEVICE_ID = 1" | grep -qx 1']
+      interval: 3s
+      timeout: 3s
+      retries: 25
+      start_period: 20s
+
+  web:
+    build: .
+    environment:
+      DB_HOST: db
+      DB_NAME: lr8
+      DB_USER: lr8
+      DB_PASSWORD: lr8-local-demo
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8180:80"
+
+  phpmyadmin:
+    image: phpmyadmin:5.2
+    environment:
+      PMA_HOST: db
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8181:80"
+
+volumes:
+  mysql-data:
